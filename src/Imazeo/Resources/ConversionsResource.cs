@@ -17,7 +17,7 @@ public sealed class ConversionsResource : ProjectResource
         using var form = new MultipartFormDataContent();
         var prepared = MultipartHelper.PrepareUpload(source, "document." + engine, "application/octet-stream");
         MultipartHelper.AppendFile(form,"file",prepared);
-        var parts = engine == "docx" ? new[] {"conversions"} : new[] {"conversions",engine};
+        var parts = new[] {"conversions",engine};
         return (await Http.RequestMultipartJsonAsync<ConversionJob>(HttpMethod.Post,await Url(parts,options,ct).ConfigureAwait(false),form,uploadLength: source.Data.Length,headers: request.Headers(), cancellationToken: ct).ConfigureAwait(false)).Data;
     }
     public Task<ConversionJob> DOCXAsync(UploadSource source, ProcessingOptions request, DocxOptions? options = null, CancellationToken cancellationToken = default) => Upload("docx",source,request,options,cancellationToken);

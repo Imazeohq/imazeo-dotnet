@@ -21,6 +21,21 @@ public class FeaturesTests
     }
 
     [Fact]
+    public async Task Output_summary_sends_generated_scope()
+    {
+        using var client = new ImazeoClient(new ImazeoOptions
+        {
+            ApiKey = "test-key", ProjectId = "project",
+            HttpMessageHandler = new Handler { Check = request => {
+                Assert.Equal(HttpMethod.Get, request.Method);
+                Assert.Equal("https://api.imazeo.com/v1/projects/project/outputs/summary?scope=generated", request.RequestUri!.ToString());
+                return Task.CompletedTask;
+            } }
+        });
+        await client.Outputs.SummaryWithScopeAsync("generated");
+    }
+
+    [Fact]
     public async Task Conversion_preserves_headers_upload_and_false_options()
     {
         using var client = new ImazeoClient(new ImazeoOptions
@@ -53,5 +68,22 @@ public class FeaturesTests
             } }
         });
         await client.DynamicCodes.UpdateAsync("code", new DynamicEditInput { ExpectedRevision = 0, AnalyticsEnabled = false }, "edit-key");
+    }
+
+    [Fact]
+    public async Task DOCX_uses_explicit_creation_path()
+    {
+        using var client = new ImazeoClient(new ImazeoOptions
+        {
+            ApiKey = "test-key", ProjectId = "project",
+            HttpMessageHandler = new Handler { Check = request => {
+                Assert.Equal(HttpMethod.Post, request.Method);
+                Assert.EndsWith("/conversions/docx?renderHeaders=false", request.RequestUri!.ToString());
+                Assert.Equal("operation-key", request.Headers.GetValues("Idempotency-Key").Single());
+                Assert.Equal("quote-id", request.Headers.GetValues("X-Quote-ID").Single());
+                return Task.CompletedTask;
+            } }
+        });
+        await client.Conversions.DOCXAsync(new UploadSource { Data = Encoding.UTF8.GetBytes("abc") }, new ProcessingOptions { IdempotencyKey = "operation-key", QuoteId = "quote-id" }, new DocxOptions { RenderHeaders = false });
     }
 }

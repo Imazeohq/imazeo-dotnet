@@ -5,7 +5,7 @@ Official **server-side** .NET SDK for Imazeo.
 |                |                                                     |
 | -------------- | --------------------------------------------------- |
 | Package        | `Imazeo`                                            |
-| SDK version    | `1.1.0`                                             |
+| SDK version    | `1.1.1`                                             |
 | Default API    | `v1`                                                |
 | Supported APIs | `v1`                                                |
 | Target         | **.NET 8**                                          |
@@ -45,7 +45,6 @@ using Imazeo.Models;
 using var client = new ImazeoClient(new ImazeoOptions
 {
     ApiKey = Environment.GetEnvironmentVariable("IMAZEO_API_KEY")!,
-    BaseUrl = Environment.GetEnvironmentVariable("IMAZEO_API_ORIGIN")!,
     // ProjectId = "…", // optional; otherwise resolved via /v1/api-key/context
 });
 
@@ -161,10 +160,10 @@ Custom handlers should keep redirects disabled so `X-API-Key` stays on the confi
 ## API version vs package version
 
 - **API** path version: `v1` (configured via `ApiVersion`)
-- **SDK** SemVer: NuGet package → `1.1.0`
+- **SDK** SemVer: NuGet package → `1.1.1`
 
 `ImazeoClient.ApiCompatibility` reports supported API versions.
-User-Agent: `Imazeo-DotNet/1.1.0`.
+User-Agent: `Imazeo-DotNet/1.1.1`.
 
 ## Not included
 
