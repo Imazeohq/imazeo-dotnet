@@ -8,7 +8,7 @@
     <RootNamespace>Imazeo</RootNamespace>
     <AssemblyName>Imazeo</AssemblyName>
     <PackageId>Imazeo</PackageId>
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <Authors>Imazeo</Authors>
     <Company>Imazeo</Company>
     <Description>Official Imazeo .NET SDK for image transforms, PDF tools, document conversions, website capture, static and dynamic QR codes, barcodes, and saved outputs</Description>
