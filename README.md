@@ -1,21 +1,10 @@
 # Imazeo (.NET)
 
-Official **server-side** .NET SDK for Imazeo.
+Official server-side .NET SDK for Imazeo API v1. Transform images, work
+with PDFs, render Office documents and public websites, generate QR codes and
+barcodes, and manage saved outputs within an Imazeo project.
 
-|                |                                                     |
-| -------------- | --------------------------------------------------- |
-| Package        | `Imazeo`                                            |
-| SDK version    | `1.1.0`                                             |
-| Default API    | `v1`                                                |
-| Supported APIs | `v1`                                                |
-| Target         | **.NET 8**                                          |
-| Registry       | [NuGet](https://www.nuget.org/packages/Imazeo)      |
-| Source         | [GitHub](https://github.com/Imazeohq/imazeo-dotnet) |
-
-> **Security:** Secret API keys (`X-API-Key`) are for trusted servers only.
-> Do **not** ship this client with a secret key in browsers or Blazor WASM.
-
-Integration contract and learning path: [GUIDE.md](GUIDE.md).
+**Requires .NET 8+.** [NuGet](https://www.nuget.org/packages/Imazeo) · [API documentation](https://imazeo.com/docs/)
 
 ## Install
 
@@ -23,18 +12,9 @@ Integration contract and learning path: [GUIDE.md](GUIDE.md).
 dotnet add package Imazeo
 ```
 
-Requires .NET 8+. Create a project API key in the
-[Imazeo Customer portal](https://app.imazeo.com).
-Default API origin is `https://api.imazeo.com` (override with `BaseUrl` when needed).
-
-## Learning path
-
-Read the self-contained [integration guide](GUIDE.md) for project/key setup,
-language examples, PDF response types, pagination, output retention, troubleshooting
-and production practices.
-
-The default `HttpClient` refuses redirects (`AllowAutoRedirect = false`) so
-credentials stay on the configured API origin.
+Create a project API key in the [Imazeo customer portal](https://app.imazeo.com/)
+and set `IMAZEO_API_KEY` in your server environment. The SDK connects to
+`https://api.imazeo.com` and discovers the project for the key by default.
 
 ## Quick start
 
@@ -45,7 +25,6 @@ using Imazeo.Models;
 using var client = new ImazeoClient(new ImazeoOptions
 {
     ApiKey = Environment.GetEnvironmentVariable("IMAZEO_API_KEY")!,
-    BaseUrl = Environment.GetEnvironmentVariable("IMAZEO_API_ORIGIN")!,
     // ProjectId = "…", // optional; otherwise resolved via /v1/api-key/context
 });
 
@@ -58,16 +37,14 @@ var qr = await client.Qr.GenerateAsync(new QrGenerateInput
 await File.WriteAllBytesAsync("qr.png", qr.Data);
 ```
 
-## Authentication
+## API keys
 
-```csharp
-new ImazeoClient(new ImazeoOptions { ApiKey = Environment.GetEnvironmentVariable("IMAZEO_API_KEY")! });
-```
-
-Sends `X-API-Key` only. Never send `Authorization` together with an API key
-(backend rejects that combination).
+Keep the project key in server-side configuration. The SDK sends it in
+`X-API-Key` and refuses redirects by default to keep it on the configured origin.
 
 ## Resources
+
+Available tools and limits depend on your project plan.
 
 | Resource              | Methods                                                                                                |
 | --------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -103,7 +80,7 @@ var output = await client.Transforms.CreateAsync(new TransformRequest
 ```csharp
 var output = await client.Transforms.CreateAsync(new TransformRequest
 {
-    Url = "https://example.com/image.jpg",
+    Url = "https://imazeo.com/examples/assets/field-notebook.png",
     Transform = new TransformSpec { Width = 640, Format = "jpeg" },
 });
 ```
@@ -158,18 +135,16 @@ Do **not** create a new `HttpClient` per request. Either:
 
 Custom handlers should keep redirects disabled so `X-API-Key` stays on the configured origin.
 
-## API version vs package version
+## API version
 
 - **API** path version: `v1` (configured via `ApiVersion`)
-- **SDK** SemVer: NuGet package → `1.1.0`
 
 `ImazeoClient.ApiCompatibility` reports supported API versions.
-User-Agent: `Imazeo-DotNet/1.1.0`.
 
-## Not included
+## Integration guide
 
-Portal JWT APIs (projects CRUD, API-key management, usage, plans, tickets, auth),
-admin APIs, tool artifacts, project outputs, and browser secret-key usage.
+See the [integration guide](https://github.com/Imazeohq/imazeo-dotnet/blob/main/GUIDE.md) for image processing, multi-page PDF
+responses, conversion jobs, dynamic QR, pagination and output retention.
 
 ## Development
 
@@ -185,10 +160,6 @@ dotnet run --project examples/QrExample
 dotnet run --project examples/UploadTransform -- path/to/image.jpg
 ```
 
-## License
-
-MIT
-
 ## Barcode and PDF notes
 
 Barcode generation requires `type` and string `content`. Optional `format` is
@@ -200,3 +171,7 @@ and image hue must be integers.
 ```csharp
 await client.Barcodes.GenerateAsync(new BarcodeGenerateInput { Type = BarcodeTypes.Code128, Content = "IMAZEO-2026", Format = "svg", IncludeText = false });
 ```
+
+## License
+
+MIT
