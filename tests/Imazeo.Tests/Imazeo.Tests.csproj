@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="../../openapi/backend.json" Link="openapi/backend.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\src\Imazeo\Imazeo.csproj" />
   </ItemGroup>
 

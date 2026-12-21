@@ -5,7 +5,7 @@
 #   Repository:       imazeo-dotnet
 #   Workflow file:    publish.yml
 #
-# GitHub repo secret (optional): NUGET_USER = nuget.org profile username
+# GitHub repo secret: NUGET_USER = nuget.org profile username
 
 name: Publish NuGet
 
@@ -37,10 +37,12 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Test
-        run: dotnet test -c Release
+        run: dotnet test tests/Imazeo.Tests/Imazeo.Tests.csproj -c Release --warnaserror
 
       - name: Pack
         run: dotnet pack src/Imazeo/Imazeo.csproj -c Release -o artifacts
+      - name: Verify package and compile examples
+        run: python3 scripts/check-package.py artifacts
 
       - name: NuGet login (OIDC)
         id: login

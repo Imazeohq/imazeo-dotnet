@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - run: dotnet test -c Release
+      - run: dotnet test tests/Imazeo.Tests/Imazeo.Tests.csproj -c Release --warnaserror
       - run: dotnet list package --vulnerable --include-transitive
       - run: dotnet pack src/Imazeo/Imazeo.csproj -c Release -o artifacts
+      - name: Verify package and compile examples
+        run: python3 scripts/check-package.py artifacts

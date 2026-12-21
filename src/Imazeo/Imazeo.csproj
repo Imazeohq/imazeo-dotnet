@@ -14,7 +14,7 @@
     <Description>Official Imazeo .NET SDK for image transforms, PDF tools, document conversions, website capture, static and dynamic QR codes, barcodes, and saved outputs</Description>
     <PackageTags>imazeo;images;transforms;pdf;qr;barcode;conversions;website-capture;dynamic-qr;outputs;sdk</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://www.nuget.org/packages/Imazeo</PackageProjectUrl>
+    <PackageProjectUrl>https://imazeo.com/docs/sdks/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Imazeohq/imazeo-dotnet</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -27,6 +27,8 @@
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\GUIDE.md" Pack="true" PackagePath="\" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
+    <None Include="..\..\CHANGELOG.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\openapi\*.json" Pack="true" PackagePath="openapi/" />
   </ItemGroup>
 
 </Project>

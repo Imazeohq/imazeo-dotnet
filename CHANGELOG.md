@@ -1,42 +1,22 @@
-# Changelog
+# Imazeo .NET releases
 
-## 1.1.0
+The [NuGet version history](https://www.nuget.org/packages/Imazeo) lists published packages. SDK versions are independent of the `v1` API prefix.
 
-### Added
+## [1.1.2](https://www.nuget.org/packages/Imazeo/1.1.2)
 
-- Project context, credit quotes, processing operations, conversions, dynamic QR, artifacts and outputs APIs
+- Sent DOCX image jobs to the explicit `/conversions/docx` endpoint.
+- Added `Outputs.SummaryWithScopeAsync` and documented output scopes and dynamic QR filters.
 
-## 1.0.0
+## [1.1.1](https://www.nuget.org/packages/Imazeo/1.1.1)
 
-### Added
+- Added credit quotes, processing operations, conversion jobs, dynamic QR codes, saved artifacts and project outputs.
+- Added processing headers to media operations.
 
-- Initial official .NET SDK (`Imazeo` on NuGet)
-- Resources: `Context`, `Images`, `Transforms`, `Qr`, `Barcodes`, `Pdf`
-- Typed errors mapped from Imazeo API envelopes
-- API version allowlist (`v1`) separate from SDK SemVer
-- Multipart uploads with required `X-Upload-Length`
-- Binary response helpers for images/PDF/QR/barcode
-- Image list `q` filename-prefix filter
-- Paginated lists return `PagedResult<T>` (C# cannot name a type `Page` with a `Page` property)
-- Transform download `If-None-Match` → HTTP 304 as `BinaryResult.NotModified`
-- `HttpClient` / `HttpMessageHandler` injection for tests and `IHttpClientFactory`
-- Default `HttpClient` refuses redirects (`AllowAutoRedirect = false`) so `X-API-Key` stays on the configured origin
-- Reviewed API-key-only OpenAPI snapshot bundled as `openapi/backend.json`
-- Native CI verification and independent SemVer/tag checks
+## [1.0.2](https://www.nuget.org/packages/Imazeo/1.0.2)
 
-### Media contract
+- Updated usage examples, API contract files and NuGet release verification.
 
-- Barcode: required `type` and `content`; optional `format` (`png`/`svg`) and `includeText`
-- PDF merge uses repeated multipart `file` parts in order
-- Integer model types for barcode scale and image hue where applicable
+## [1.0.0](https://www.nuget.org/packages/Imazeo/1.0.0)
 
-### Out of scope for this SDK
-
-- Tool artifacts CRUD/download
-- Project outputs list
-
-### API compatibility
-
-- Default API: `v1`
-- Supported API versions: `v1`
-- Default base URL: `https://api.imazeo.com`
+- Introduced the server-side .NET client for project context, images, transforms, QR codes, barcodes and PDF inspection, rendering, merging and extraction.
+- Added typed errors, paginated results, conditional transform downloads and support for injected HTTP clients.
