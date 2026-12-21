@@ -4,259 +4,161 @@ using Imazeo.Models;
 
 namespace Imazeo.Resources;
 
-public sealed class PdfResource
+public sealed partial class PdfResource : ProjectResource
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-    };
-
-    private readonly HttpTransport _http;
-    private readonly Func<CancellationToken, Task<string>> _projectId;
-
     internal PdfResource(HttpTransport http, Func<CancellationToken, Task<string>> projectId)
+        : base(http, projectId) { }
+
+    private static string[] Route(string action) => ["tools", "pdf", .. action.Split('/')];
+
+    private static MultipartFormDataContent Files(IEnumerable<UploadSource> sources, string? filename = null)
     {
-        _http = http;
-        _projectId = projectId;
+        var form = new MultipartFormDataContent();
+        int count = 0;
+        foreach (var source in sources)
+        {
+            count++;
+            var name = filename ?? $"file-{count}.pdf";
+            MultipartHelper.AppendFile(form, "file", MultipartHelper.PrepareUpload(source, name, "application/pdf"));
+        }
+        if (count == 0) throw new ArgumentException("At least one PDF is required.", nameof(sources));
+        return form;
     }
 
-    public Task<PdfInfo> InfoAsync(
-        byte[] data,
-        string? filename = null,
-        CancellationToken cancellationToken = default)
+    private async Task<T> Read<T>(string action, UploadSource source, object? query,
+        ProcessingOptions? processing, CancellationToken ct)
+    {
+        using var form = Files([source], "document.pdf");
+        var url = await Url(Route(action), query, ct).ConfigureAwait(false);
+        var result = await Http.RequestMultipartJsonAsync<T>(HttpMethod.Post, url, form,
+            timeoutMs: ImazeoVersion.PdfTimeoutMs, headers: processing?.Headers(), cancellationToken: ct)
+            .ConfigureAwait(false);
+        return result.Data;
+    }
+
+    private async Task<BinaryResult> Download(string action, IEnumerable<UploadSource> sources, object? query,
+        ProcessingOptions? processing, CancellationToken ct, string? password = null, string? filename = null)
+    {
+        using var form = Files(sources, filename);
+        if (password is not null) form.Add(new StringContent(password), "password");
+        var url = await Url(Route(action), query, ct).ConfigureAwait(false);
+        var result = await Http.RequestMediaAsync<JsonElement>(HttpMethod.Post, url, form,
+            timeoutMs: ImazeoVersion.PdfTimeoutMs, headers: processing?.Headers(), cancellationToken: ct)
+            .ConfigureAwait(false);
+        return result as BinaryResult ?? throw new InvalidOperationException($"Expected binary output from {action}.");
+    }
+
+    public Task<PdfInfo> InfoAsync(byte[] data, string? filename = null, CancellationToken cancellationToken = default)
         => InfoAsync(data, filename, cancellationToken, null);
 
-    public Task<PdfInfo> InfoAsync(
-        byte[] data,
-        string? filename,
-        CancellationToken cancellationToken,
-        ProcessingOptions? processing)
+    public Task<PdfInfo> InfoAsync(byte[] data, string? filename, CancellationToken cancellationToken, ProcessingOptions? processing)
         => InfoAsync(new UploadSource { Data = data, Filename = filename }, cancellationToken, processing);
 
-    public Task<PdfInfo> InfoAsync(
-        UploadSource source,
-        CancellationToken cancellationToken = default)
+    public Task<PdfInfo> InfoAsync(UploadSource source, CancellationToken cancellationToken = default)
         => InfoAsync(source, cancellationToken, null);
 
-    public async Task<PdfInfo> InfoAsync(
-        UploadSource source,
-        CancellationToken cancellationToken,
-        ProcessingOptions? processing)
-    {
-        var projectId = await _projectId(cancellationToken).ConfigureAwait(false);
-        var prepared = MultipartHelper.PrepareUpload(source, "document.pdf", "application/pdf");
-        using var form = new MultipartFormDataContent();
-        MultipartHelper.AppendFile(form, "file", prepared);
-        var url = _http.Path("projects", projectId, "tools", "pdf", "info");
-        var res = await _http.RequestMultipartJsonAsync<PdfInfo>(
-                HttpMethod.Post,
-                url,
-                form,
-                headers: processing?.Headers(),
-                timeoutMs: ImazeoVersion.PdfTimeoutMs,
-                cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
-        return res.Data;
-    }
+    public Task<PdfInfo> InfoAsync(UploadSource source, CancellationToken cancellationToken, ProcessingOptions? processing)
+        => Read<PdfInfo>("info", source, null, processing, cancellationToken);
 
-    public Task<object> RenderAsync(
-        byte[] data,
-        PdfRenderOptions? options = null,
-        CancellationToken cancellationToken = default)
+    public Task<object> RenderAsync(byte[] data, PdfRenderOptions? options = null, CancellationToken cancellationToken = default)
         => RenderAsync(data, options, cancellationToken, null);
 
-    public Task<object> RenderAsync(
-        byte[] data,
-        PdfRenderOptions? options,
-        CancellationToken cancellationToken,
-        ProcessingOptions? processing)
+    public Task<object> RenderAsync(byte[] data, PdfRenderOptions? options, CancellationToken cancellationToken, ProcessingOptions? processing)
         => RenderAsync(new UploadSource { Data = data, Filename = options?.Filename }, options, cancellationToken, processing);
 
-    /// <summary>
-    /// Renders PDF pages. Single-page responses return <see cref="BinaryResult"/>;
-    /// multi-page JSON responses return <see cref="PdfMultiPageRenderResult"/>.
-    /// </summary>
-    public Task<object> RenderAsync(
-        UploadSource source,
-        PdfRenderOptions? options = null,
-        CancellationToken cancellationToken = default)
+    /// <summary>Returns BinaryResult for one page or PdfMultiPageRenderResult for several pages.</summary>
+    public Task<object> RenderAsync(UploadSource source, PdfRenderOptions? options = null, CancellationToken cancellationToken = default)
         => RenderAsync(source, options, cancellationToken, null);
 
-    public async Task<object> RenderAsync(
-        UploadSource source,
-        PdfRenderOptions? options,
-        CancellationToken cancellationToken,
-        ProcessingOptions? processing)
+    private sealed record RenderResponse(IReadOnlyList<PdfRenderPage> Pages);
+
+    public async Task<object> RenderAsync(UploadSource source, PdfRenderOptions? options,
+        CancellationToken cancellationToken, ProcessingOptions? processing)
     {
         options ??= new PdfRenderOptions();
-        var projectId = await _projectId(cancellationToken).ConfigureAwait(false);
-        var prepared = MultipartHelper.PrepareUpload(
-            source,
-            options.Filename ?? "document.pdf",
-            "application/pdf");
-        using var form = new MultipartFormDataContent();
-        MultipartHelper.AppendFile(form, "file", prepared);
-        var url = _http.Path("projects", projectId, "tools", "pdf", "render") + BuildRenderQuery(options);
-        var result = await _http.RequestMultipartBinaryAsync(
-                HttpMethod.Post,
-                url,
-                form,
-                headers: processing?.Headers(),
-                timeoutMs: ImazeoVersion.PdfTimeoutMs,
-                cancellationToken: cancellationToken)
+        using var form = Files([source], options.Filename ?? "document.pdf");
+        var query = new { options.Pages, options.RangeStart, options.RangeEnd, options.All, options.Format, options.Scale, options.Quality };
+        var url = await Url(Route("render"), query, cancellationToken).ConfigureAwait(false);
+        var result = await Http.RequestMediaAsync<RenderResponse>(HttpMethod.Post, url, form,
+            timeoutMs: ImazeoVersion.PdfTimeoutMs, headers: processing?.Headers(), cancellationToken: cancellationToken)
             .ConfigureAwait(false);
-
-        if (result is BinaryResult binary)
-            return binary;
-
-        if (result is JsonSuccess<object> json)
-        {
-            var pages = ExtractPages(json.Data);
-            return new PdfMultiPageRenderResult
-            {
-                Pages = pages,
-                RequestId = json.Meta.RequestId,
-            };
-        }
-
-        throw new InvalidOperationException("Unexpected PDF render response");
+        return result is JsonSuccess<RenderResponse> json
+            ? new PdfMultiPageRenderResult { Pages = json.Data.Pages, RequestId = json.Meta.RequestId }
+            : result;
     }
 
-    public Task<BinaryResult> MergeAsync(
-        IEnumerable<UploadSource> sources,
-        CancellationToken cancellationToken = default)
+    public Task<BinaryResult> MergeAsync(IEnumerable<UploadSource> sources, CancellationToken cancellationToken = default)
         => MergeAsync(sources, cancellationToken, null);
 
-    public async Task<BinaryResult> MergeAsync(
-        IEnumerable<UploadSource> sources,
-        CancellationToken cancellationToken,
-        ProcessingOptions? processing)
-    {
-        var list = sources.ToList();
-        if (list.Count == 0)
-            throw new ArgumentException("At least one PDF is required");
+    public Task<BinaryResult> MergeAsync(IEnumerable<UploadSource> sources, CancellationToken cancellationToken, ProcessingOptions? processing)
+        => Download("merge", sources, null, processing, cancellationToken);
 
-        var projectId = await _projectId(cancellationToken).ConfigureAwait(false);
-        using var form = new MultipartFormDataContent();
-        for (var i = 0; i < list.Count; i++)
-        {
-            var prepared = MultipartHelper.PrepareUpload(
-                list[i],
-                $"file-{i + 1}.pdf",
-                "application/pdf");
-            MultipartHelper.AppendFile(form, "file", prepared);
-        }
-
-        var url = _http.Path("projects", projectId, "tools", "pdf", "merge");
-        var result = await _http.RequestMultipartBinaryAsync(
-                HttpMethod.Post,
-                url,
-                form,
-                headers: processing?.Headers(),
-                timeoutMs: ImazeoVersion.PdfTimeoutMs,
-                cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
-
-        if (result is BinaryResult binary)
-            return binary;
-        throw new InvalidOperationException("Expected PDF binary response from merge");
-    }
-
-    public Task<BinaryResult> ExtractAsync(
-        byte[] data,
-        PdfExtractOptions options,
-        CancellationToken cancellationToken = default)
+    public Task<BinaryResult> ExtractAsync(byte[] data, PdfExtractOptions options, CancellationToken cancellationToken = default)
         => ExtractAsync(data, options, cancellationToken, null);
 
-    public Task<BinaryResult> ExtractAsync(
-        byte[] data,
-        PdfExtractOptions options,
-        CancellationToken cancellationToken,
-        ProcessingOptions? processing)
+    public Task<BinaryResult> ExtractAsync(byte[] data, PdfExtractOptions options, CancellationToken cancellationToken, ProcessingOptions? processing)
         => ExtractAsync(new UploadSource { Data = data, Filename = options.Filename }, options, cancellationToken, processing);
 
-    public Task<BinaryResult> ExtractAsync(
-        UploadSource source,
-        PdfExtractOptions options,
-        CancellationToken cancellationToken = default)
+    public Task<BinaryResult> ExtractAsync(UploadSource source, PdfExtractOptions options, CancellationToken cancellationToken = default)
         => ExtractAsync(source, options, cancellationToken, null);
 
-    public async Task<BinaryResult> ExtractAsync(
-        UploadSource source,
-        PdfExtractOptions options,
-        CancellationToken cancellationToken,
-        ProcessingOptions? processing)
+    public Task<BinaryResult> ExtractAsync(UploadSource source, PdfExtractOptions options, CancellationToken cancellationToken, ProcessingOptions? processing)
+        => Download("extract", [source], new { options.Pages, options.RangeStart, options.RangeEnd },
+            processing, cancellationToken, filename: options.Filename ?? "document.pdf");
+
+    public Task<PdfMetadataSource> MetadataSourceAsync(UploadSource source, CancellationToken cancellationToken = default)
+        => Read<PdfMetadataSource>("metadata/source", source, null, null, cancellationToken);
+
+    public Task<PdfFormSource> FormFieldsSourceAsync(UploadSource source, CancellationToken cancellationToken = default)
+        => Read<PdfFormSource>("form-fields/source", source, null, null, cancellationToken);
+
+    public Task<PdfThumbnails> ThumbnailsAsync(UploadSource source, CancellationToken cancellationToken = default)
+        => Read<PdfThumbnails>("organize/thumbnails", source, null, null, cancellationToken);
+
+    public Task<PdfPageSource> CropSourceAsync(UploadSource source, int? page = null, CancellationToken cancellationToken = default)
+        => Read<PdfPageSource>("crop/source", source, new { page }, null, cancellationToken);
+
+    public Task<PdfPageSource> RedactSourceAsync(UploadSource source, int? page = null, CancellationToken cancellationToken = default)
+        => Read<PdfPageSource>("redact/source", source, new { page }, null, cancellationToken);
+
+    public Task<BinaryResult> TextAsync(UploadSource source, string? ranges = null,
+        ProcessingOptions? processing = null, CancellationToken cancellationToken = default)
+        => Download("text", [source], new { ranges }, processing, cancellationToken);
+
+    public Task<PdfImages> ImagesAsync(UploadSource source, string? ranges = null,
+        ProcessingOptions? processing = null, CancellationToken cancellationToken = default)
+        => Read<PdfImages>("images", source, new { ranges }, processing, cancellationToken);
+
+    /// <summary>Split into individual pages, or specify ranges to group pages into parts.</summary>
+    public Task<PdfSplit> SplitAsync(UploadSource source, string? ranges = null,
+        ProcessingOptions? processing = null, CancellationToken cancellationToken = default)
+        => Read<PdfSplit>("split", source, new { splitMode = ranges is null ? "pages" : "ranges", ranges },
+            processing, cancellationToken);
+
+    public Task<BinaryResult> OrganizeAsync(IEnumerable<UploadSource> sources, IEnumerable<PdfPageEdit> pages,
+        ProcessingOptions? processing = null, CancellationToken cancellationToken = default)
     {
-        var projectId = await _projectId(cancellationToken).ConfigureAwait(false);
-        var prepared = MultipartHelper.PrepareUpload(
-            source,
-            options.Filename ?? "document.pdf",
-            "application/pdf");
-        using var form = new MultipartFormDataContent();
-        MultipartHelper.AppendFile(form, "file", prepared);
-        var url = _http.Path("projects", projectId, "tools", "pdf", "extract") + BuildExtractQuery(options);
-        var result = await _http.RequestMultipartBinaryAsync(
-                HttpMethod.Post,
-                url,
-                form,
-                headers: processing?.Headers(),
-                timeoutMs: ImazeoVersion.PdfTimeoutMs,
-                cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
-
-        if (result is BinaryResult binary)
-            return binary;
-        throw new InvalidOperationException("Expected PDF binary response from extract");
-    }
-
-    private static string BuildRenderQuery(PdfRenderOptions options)
-    {
-        var parts = new List<string>();
-        if (!string.IsNullOrEmpty(options.Pages))
-            parts.Add($"pages={Uri.EscapeDataString(options.Pages)}");
-        if (options.RangeStart is not null)
-            parts.Add($"rangeStart={options.RangeStart.Value}");
-        if (options.RangeEnd is not null)
-            parts.Add($"rangeEnd={options.RangeEnd.Value}");
-        if (options.All is not null)
-            parts.Add($"all={options.All.Value.ToString().ToLowerInvariant()}");
-        if (!string.IsNullOrEmpty(options.Format))
-            parts.Add($"format={Uri.EscapeDataString(options.Format)}");
-        if (options.Scale is not null)
-            parts.Add($"scale={options.Scale.Value}");
-        if (options.Quality is not null)
-            parts.Add($"quality={options.Quality.Value}");
-        return parts.Count == 0 ? "" : "?" + string.Join("&", parts);
-    }
-
-    private static string BuildExtractQuery(PdfExtractOptions options)
-    {
-        var parts = new List<string>();
-        if (!string.IsNullOrEmpty(options.Pages))
-            parts.Add($"pages={Uri.EscapeDataString(options.Pages)}");
-        if (options.RangeStart is not null)
-            parts.Add($"rangeStart={options.RangeStart.Value}");
-        if (options.RangeEnd is not null)
-            parts.Add($"rangeEnd={options.RangeEnd.Value}");
-        return parts.Count == 0 ? "" : "?" + string.Join("&", parts);
-    }
-
-    private static IReadOnlyList<PdfRenderPage> ExtractPages(object? data)
-    {
-        if (data is null) return Array.Empty<PdfRenderPage>();
-
-        if (data is JsonElement el)
+        var files = sources.ToList();
+        if (files.Count is < 1 or > 10) throw new ArgumentOutOfRangeException(nameof(sources));
+        var layout = string.Join(",", pages.Select(p =>
         {
-            if (el.ValueKind == JsonValueKind.Object && el.TryGetProperty("pages", out var pagesEl))
-                return pagesEl.Deserialize<List<PdfRenderPage>>(JsonOptions) ?? new List<PdfRenderPage>();
-            return Array.Empty<PdfRenderPage>();
-        }
-
-        // object deserialized as JsonElement typically; fallback via re-serialize
-        var json = JsonSerializer.SerializeToElement(data, JsonOptions);
-        if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty("pages", out var p))
-            return p.Deserialize<List<PdfRenderPage>>(JsonOptions) ?? new List<PdfRenderPage>();
-        return Array.Empty<PdfRenderPage>();
+            if (p.Page < 1 || p.Source < 1 || p.Source > files.Count || p.Rotation is not (0 or 90 or 180 or 270))
+                throw new ArgumentException("Check the source, page and rotation.", nameof(pages));
+            return (p.Source == 1 ? "" : $"{p.Source}/") + $"{p.Page}:{p.Rotation}";
+        }));
+        ArgumentException.ThrowIfNullOrEmpty(layout);
+        return Download("organize", files, new { layout }, processing, cancellationToken);
     }
+
+    public Task<BinaryResult> CompressAsync(UploadSource source, string? level = null,
+        ProcessingOptions? processing = null, CancellationToken cancellationToken = default)
+        => Download("compress", [source], new { level }, processing, cancellationToken);
+
+    public Task<BinaryResult> ProtectAsync(UploadSource source, string password,
+        ProcessingOptions? processing = null, CancellationToken cancellationToken = default)
+        => Download("protect", [source], null, processing, cancellationToken, password);
+
+    public Task<BinaryResult> UnlockAsync(UploadSource source, string password,
+        ProcessingOptions? processing = null, CancellationToken cancellationToken = default)
+        => Download("unlock", [source], null, processing, cancellationToken, password);
 }

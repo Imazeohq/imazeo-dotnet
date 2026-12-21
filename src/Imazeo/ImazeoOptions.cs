@@ -29,7 +29,7 @@ public sealed class ImazeoOptions
 
     /// <summary>
     /// Optional shared <see cref="HttpClient"/>. When provided, the SDK does not dispose it.
-    /// Prefer a single long-lived client or <c>IHttpClientFactory</c>.
+    /// Disable automatic redirects on the underlying handler to keep the project key on its origin.
     /// </summary>
     public HttpClient? HttpClient { get; init; }
 

@@ -23,14 +23,14 @@ public class RedirectTests
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"success\":true,\"data\":{\"projectId\":\"p\",\"keyId\":\"k\"}}",
             _ => Interlocked.Increment(ref destinationRequests), stop.Token);
         var source = ServeOne(origin,
-            $"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:{destinationPort}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            $"HTTP/1.1 307 Temporary Redirect\r\nLocation: {new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), destinationPort).Uri}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
             headers => originHeaders = headers, stop.Token);
         try
         {
             using var client = new ImazeoClient(new ImazeoOptions
             {
                 ApiKey = "secret-key",
-                BaseUrl = $"http://127.0.0.1:{originPort}",
+                BaseUrl = new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), originPort).Uri.AbsoluteUri,
             });
             await Assert.ThrowsAnyAsync<Exception>(() => client.Context.GetAsync(stop.Token));
             await source;

@@ -365,6 +365,8 @@ public sealed class BarcodeGenerateInput
 
 public sealed class PdfPageInfo
 {
+    public int? Rotation { get; set; }
+
     [JsonPropertyName("pageNumber")]
     public int PageNumber { get; set; }
 
@@ -377,6 +379,8 @@ public sealed class PdfPageInfo
 
 public sealed class PdfInfo
 {
+    public PdfInspectionDetails? Details { get; set; }
+
     [JsonPropertyName("pageCount")]
     public int PageCount { get; set; }
 

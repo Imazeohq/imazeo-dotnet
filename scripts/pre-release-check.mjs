@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Local pre-release checks. Dotnet test runs only when an SDK is available. */
+/** Local pre-release checks. Require the SDK so tests cannot be skipped. */
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,8 +34,7 @@ const sdks = spawnSync('dotnet', ['--list-sdks'], {
 });
 
 if (sdks.error || sdks.status !== 0 || !(sdks.stdout || '').trim()) {
-  console.log('pre-release-check: skipping dotnet test');
-  process.exit(0);
+  fail('A .NET SDK is required to verify the release.');
 }
 
-run('dotnet', ['test', '-c', 'Release']);
+run('dotnet', ['test', 'tests/Imazeo.Tests/Imazeo.Tests.csproj', '-c', 'Release']);

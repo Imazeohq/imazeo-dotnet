@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Keep Imazeo.csproj Version and ImazeoVersion.SdkVersion in sync after release-it bumps package.json. */
+/** Keep SDK, assembly and contract versions in sync after release-it bumps package.json. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -29,9 +29,14 @@ if (!nextVersionCs.includes(`SdkVersion = "${version}"`)) {
 }
 writeFileSync(versionCsPath, nextVersionCs, 'utf8');
 
+const metaPath = join(root, 'openapi', 'contract-meta.json');
+const meta = JSON.parse(readFileSync(metaPath, 'utf8'));
+meta.sdkVersion = version;
+writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n');
+
 const add = spawnSync(
   'git',
-  ['add', 'src/Imazeo/Imazeo.csproj', 'src/Imazeo/ImazeoVersion.cs', 'package.json'],
+  ['add', 'src/Imazeo/Imazeo.csproj', 'src/Imazeo/ImazeoVersion.cs', 'package.json', 'openapi/contract-meta.json'],
   {
     cwd: root,
     stdio: 'inherit',

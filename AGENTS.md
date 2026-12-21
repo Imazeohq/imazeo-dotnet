@@ -1,10 +1,9 @@
-# Imazeo — agent notes
+# Working on Imazeo for .NET
 
-Independent public NuGet package (`Imazeo`).
+This repository builds the independent [Imazeo NuGet package](https://www.nuget.org/packages/Imazeo). Keep the SDK restricted to project API-key operations in API v1. Exclude customer and admin sessions.
 
-- Contract: published API `v1` (see [GUIDE.md](GUIDE.md))
-- Scope: project API-key context, media, credit quotes, operations, conversions, dynamic QR, artifacts and outputs
-- Do not add admin or customer JWT portal APIs
-- Do not publish without maintainer approval — see [RELEASE.md](RELEASE.md)
-- Never commit NuGet API keys; publish via Trusted Publishing (`NUGET_USER` secret only)
-- Release: `$env:RELEASE_MODE="true"; npm run release` (syncs csproj + `ImazeoVersion.cs`); Actions publishes to NuGet
+- Check the reviewed contract, controllers and request validators before changing a method. Keep existing public overloads compatible.
+- Refresh [the contract snapshot](openapi/README.md) and exercise changed operations through the offline HTTP handler in [ContractTests.cs](tests/Imazeo.Tests/ContractTests.cs).
+- Keep API keys and document contents out of source, logs, query parameters and saved request snapshots. Use real public links and runnable examples.
+- Run the [verification steps](RELEASE.md#verify-the-package) before proposing a release. Keep the [guide](GUIDE.md) and examples in sync with the source. Record published versions in the [changelog](CHANGELOG.md).
+- Publishing requires explicit maintainer approval. Use the version sync hook and NuGet Trusted Publishing described in [RELEASE.md](RELEASE.md). Never commit registry credentials.

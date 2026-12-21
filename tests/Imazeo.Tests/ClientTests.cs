@@ -34,7 +34,7 @@ public class ClientTests
     public async Task Sends_X_API_Key_and_User_Agent()
     {
         HttpRequestMessage? seen = null;
-        using var handler = new CallbackHandler(async (req, _) =>
+        using var handler = new CallbackHandler((req, _) =>
         {
             seen = req;
             Assert.Equal("https://api.example.com/v1/api-key/context", req.RequestUri!.ToString());
@@ -64,7 +64,7 @@ public class ClientTests
     [Fact]
     public async Task Resolves_projectId_from_context_when_omitted()
     {
-        using var handler = new CallbackHandler(async (req, _) =>
+        using var handler = new CallbackHandler((req, _) =>
         {
             var url = req.RequestUri!.ToString();
             if (url.EndsWith("/api-key/context", StringComparison.Ordinal))
@@ -96,7 +96,7 @@ public class ClientTests
     public async Task Uploads_with_X_Upload_Length_and_multipart_file()
     {
         var bytes = new byte[] { 1, 2, 3, 4 };
-        using var handler = new CallbackHandler(async (req, _) =>
+        using var handler = new CallbackHandler((req, _) =>
         {
             Assert.Equal("4", req.Headers.GetValues("X-Upload-Length").Single());
             Assert.IsType<MultipartFormDataContent>(req.Content);
@@ -216,7 +216,7 @@ public class ClientTests
     [Fact]
     public async Task Passes_image_list_q_filter()
     {
-        using var handler = new CallbackHandler(async (req, _) =>
+        using var handler = new CallbackHandler((req, _) =>
         {
             Assert.Contains("q=photo", req.RequestUri!.Query, StringComparison.Ordinal);
             return JsonResponse(Array.Empty<object>());
@@ -320,6 +320,9 @@ public class ClientTests
     private sealed class CallbackHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _callback;
+
+        public CallbackHandler(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> callback)
+            : this((request, token) => Task.FromResult(callback(request, token))) { }
 
         public CallbackHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> callback)
             => _callback = callback;

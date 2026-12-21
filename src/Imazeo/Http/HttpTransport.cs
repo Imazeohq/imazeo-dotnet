@@ -60,6 +60,8 @@ internal static class TransportConfigFactory
         var apiKey = options.ApiKey?.Trim() ?? "";
         if (string.IsNullOrEmpty(apiKey))
             throw new ArgumentException("apiKey is required", nameof(options));
+        if (apiKey.Any(char.IsControl) || options.AppName?.Any(char.IsControl) == true)
+            throw new ArgumentException("Header values cannot include control characters.", nameof(options));
         if (apiKey.Length > 128)
             throw new ArgumentException("apiKey is too long", nameof(options));
 
@@ -94,7 +96,7 @@ internal static class TransportConfigFactory
 
 internal sealed class HttpTransport : IDisposable
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
@@ -110,17 +112,16 @@ internal sealed class HttpTransport : IDisposable
         _config = config;
         _http = httpClient;
         _ownsClient = ownsClient;
-        if (_http.DefaultRequestHeaders.UserAgent.Count == 0)
-        {
-            // Prefer per-request User-Agent; avoid mutating shared clients when possible.
-        }
+        if (ownsClient) _http.Timeout = Timeout.InfiniteTimeSpan;
     }
 
     public TransportConfig Config => _config;
 
     public string Path(params string[] segments)
     {
-        var joined = string.Join("/", segments.Select(s => Uri.EscapeDataString(s).Replace("%2F", "/", StringComparison.Ordinal)));
+        if (segments.Any(s => string.IsNullOrWhiteSpace(s) || s is "." or ".."))
+            throw new ArgumentException("A path segment must identify a resource.", nameof(segments));
+        var joined = string.Join("/", segments.Select(Uri.EscapeDataString));
         return $"{_config.BaseUrl}/{_config.ApiVersion}/{joined}";
     }
 
@@ -184,11 +185,18 @@ internal sealed class HttpTransport : IDisposable
         if (!response.IsSuccessStatusCode)
             throw await ErrorFromResponseAsync(response, cancellationToken).ConfigureAwait(false);
 
+        return await ReadBinaryAsync(response, response.Content.Headers.ContentType?.MediaType, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static async Task<BinaryResult> ReadBinaryAsync(HttpResponseMessage response, string? contentType,
+        CancellationToken cancellationToken)
+    {
         var buf = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         return new BinaryResult
         {
             Data = buf,
-            ContentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream",
+            ContentType = contentType ?? "application/octet-stream",
             RequestId = GetHeader(response, "x-request-id") ?? "",
             Headers = HeaderRecord(response),
             ETag = GetHeader(response, "etag"),
@@ -220,20 +228,17 @@ internal sealed class HttpTransport : IDisposable
         return await ParseJsonEnvelopeAsync<T>(response, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<object> RequestMultipartBinaryAsync(
+    public async Task<object> RequestMediaAsync<T>(
         HttpMethod method,
         string url,
-        MultipartFormDataContent form,
-        long? uploadLength = null,
+        HttpContent? content,
         int? timeoutMs = null,
         IDictionary<string, string>? headers = null,
         CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(method, url);
         ApplyCommonHeaders(request, accept: "*/*", headers);
-        if (uploadLength is not null)
-            request.Headers.TryAddWithoutValidation("X-Upload-Length", uploadLength.Value.ToString());
-        request.Content = form;
+        request.Content = content;
 
         using var response = await SendAsync(request, timeoutMs, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
@@ -241,21 +246,10 @@ internal sealed class HttpTransport : IDisposable
 
         var ct = response.Content.Headers.ContentType?.MediaType ?? "";
         if (ct.Contains("application/json", StringComparison.OrdinalIgnoreCase))
-            return await ParseJsonEnvelopeAsync<object>(response, cancellationToken).ConfigureAwait(false);
+            return await ParseJsonEnvelopeAsync<T>(response, cancellationToken).ConfigureAwait(false);
 
-        var buf = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        return new BinaryResult
-        {
-            Data = buf,
-            ContentType = string.IsNullOrEmpty(ct) ? "application/octet-stream" : (response.Content.Headers.ContentType?.ToString() ?? ct),
-            RequestId = GetHeader(response, "x-request-id") ?? "",
-            Headers = HeaderRecord(response),
-            ETag = GetHeader(response, "etag"),
-            Width = NumHeader(response, "x-image-width"),
-            Height = NumHeader(response, "x-image-height"),
-            Format = GetHeader(response, "x-image-format"),
-            PdfPage = NumHeader(response, "x-pdf-page"),
-        };
+        return await ReadBinaryAsync(response, response.Content.Headers.ContentType?.ToString(), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private void ApplyCommonHeaders(
@@ -268,7 +262,11 @@ internal sealed class HttpTransport : IDisposable
         request.Headers.TryAddWithoutValidation("User-Agent", _config.UserAgent);
         if (headers is null) return;
         foreach (var (key, value) in headers)
+        {
+            if (value.Any(char.IsControl))
+                throw new ArgumentException("Header values cannot include control characters.", nameof(headers));
             request.Headers.TryAddWithoutValidation(key, value);
+        }
     }
 
     private async Task<HttpResponseMessage> SendAsync(
@@ -283,7 +281,7 @@ internal sealed class HttpTransport : IDisposable
         {
             return await _http.SendAsync(
                     request,
-                    HttpCompletionOption.ResponseHeadersRead,
+                    HttpCompletionOption.ResponseContentRead,
                     timeoutCts.Token)
                 .ConfigureAwait(false);
         }
@@ -368,7 +366,7 @@ internal sealed class HttpTransport : IDisposable
             throw new NetworkError("Failed to deserialize response data", requestId: requestId, innerException: ex);
         }
 
-        if (data is null && typeof(T).IsValueType)
+        if (data is null)
             throw new NetworkError("Failed to deserialize response data", requestId: requestId);
 
         string metaRequestId = requestId ?? "";

@@ -567,6 +567,8 @@ public sealed class ProcessingOptions
 }
 public sealed class ArtifactSaveInput
 {
+    /// <summary>Verification password for a protected PDF. Keep it out of RequestSnapshot.</summary>
+    public string? Password { get; init; }
     public required string Kind { get; init; }
     public required string DisplayName { get; init; }
     public required string ContentType { get; init; }

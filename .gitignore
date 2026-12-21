@@ -11,3 +11,9 @@ node_modules/
 .DS_Store
 qr.png
 out.webp
+preview.png
+numbered.pdf
+inventory.pdf
+artifacts/
+.env
+.env.*
