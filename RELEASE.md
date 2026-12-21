@@ -4,7 +4,7 @@ The [repository](https://github.com/Imazeohq/imazeo-dotnet) produces the [Imazeo
 
 ## Verify the package
 
-Run these commands at the repository root with Python 3 and the .NET 8 SDK. Use `python3` where that is the interpreter name.
+GitHub Actions runs **SDK verification** on pull requests and regular pushes to `main`. To repeat the checks locally, run these commands at the repository root with Python 3 and the .NET 8 SDK. Use `python3` where that is the interpreter name.
 
 ```sh
 python scripts/check-release.py
@@ -22,7 +22,7 @@ Configure the nuget.org policy for owner `Imazeohq`, repository `imazeo-dotnet`,
 
 ## Create an approved release
 
-Use a clean `main` checkout with its upstream configured and the reviewed changes committed. The release tooling uses Node.js and the dependencies pinned in `package-lock.json`. Authenticate for Git push and GitHub Releases.
+Confirm **SDK verification** passed for the reviewed changes. Use a clean `main` checkout with its upstream configured. Local releases require Git, Node.js, npm and Python 3. The .NET SDK runs in GitHub Actions. Authenticate for Git push and GitHub Releases.
 
 ```powershell
 npm ci
@@ -30,6 +30,6 @@ $env:RELEASE_MODE = "true"
 npm run release
 ```
 
-The release script checks the branch, runs local verification and invokes release-it. Select the version and review the prompts. The bump hook synchronizes `package.json`, `Imazeo.csproj`, `ImazeoVersion.cs` and `openapi/contract-meta.json`. Review the release commit and tag before confirming the push.
+The release script checks the branch and invokes release-it to validate the release metadata. Select the version and review the prompts. The bump hook synchronizes `package.json`, `Imazeo.csproj`, `ImazeoVersion.cs` and `openapi/contract-meta.json`, then validates the metadata again. Review the release commit and tag before confirming the push.
 
 Pushing the version tag triggers **Publish NuGet**. The workflow checks that the tag matches the package, tests the SDK and validates the package before login. To retry a failed run, use the same reviewed tag after resolving the failure. Confirm the version, README and package contents on NuGet and update the [changelog](CHANGELOG.md).
